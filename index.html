@@ -153,14 +153,12 @@ textarea.form-input { resize: vertical; min-height: 68px; }
 </head>
 <body>
 
-<div id="page-home" class="page active">
-  <div class="page-header"><div class="page-title">מעקב תרופות 💊</div></div>
-  <div class="summary-row" id="home-summary"></div>
-  <div id="home-alerts"></div>
-</div>
-
-<div id="page-meds" class="page">
-  <div class="page-header"><div class="page-title">תרופות</div></div>
+<div id="page-meds" class="page active">
+  <div class="page-header">
+    <div class="page-title">מעקב תרופות 💊</div>
+    <button class="btn btn-primary btn-sm" onclick="openAddMed()">+ תרופה</button>
+  </div>
+  <div class="summary-row" id="meds-summary"></div>
   <div class="person-tabs" id="person-tabs"></div>
   <div id="meds-list"></div>
 </div>
@@ -185,17 +183,11 @@ textarea.form-input { resize: vertical; min-height: 68px; }
       <label class="btn btn-outline" style="cursor:pointer;">📥 ייבוא<input type="file" accept=".json" onchange="importData(event)" style="display:none"/></label>
     </div>
   </div>
-  <div style="text-align:center;padding:20px;font-size:12px;color:var(--text3);">כל הנתונים נשמרים מקומית במכשיר זה</div>
+  <div style="text-align:center;padding:20px;font-size:12px;color:var(--text3);">הנתונים מסונכרנים בענן</div>
 </div>
 
-<button class="fab" id="fab" onclick="openAddMed()">+</button>
-
 <nav class="nav">
-  <button class="nav-btn active" data-page="home" onclick="showPage('home',this)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-    דשבורד
-  </button>
-  <button class="nav-btn" data-page="meds" onclick="showPage('meds',this)">
+  <button class="nav-btn active" data-page="meds" onclick="showPage('meds',this)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
     תרופות
   </button>
@@ -376,8 +368,7 @@ function load() {
       const active = document.querySelector('.page.active');
       if (active) {
         const id = active.id.replace('page-', '');
-        if (id === 'home') renderHome();
-        else if (id === 'meds') renderMeds();
+        if (id === 'meds') renderMeds();
         else if (id === 'settings') renderSettings();
       }
     }
@@ -509,129 +500,59 @@ function showPage(id, btn) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('page-' + id).classList.add('active');
   if (btn) btn.classList.add('active');
-  document.getElementById('fab').style.display = id === 'meds' ? 'flex' : 'none';
-  if (id === 'home') renderHome();
   if (id === 'meds') renderMeds();
   if (id === 'settings') renderSettings();
 }
 
-// --- Home ---
-function renderHome() {
+// --- Meds (merged with dashboard) ---
+let medsPersonFilter = 0;
+let expandedMeds = new Set();
+
+function renderMeds() {
   const meds = state.medications;
+  const alertOrder = {urgent:0, warning:1, ok:2, none:3};
+
+  // Summary stats
   const urgentCount = meds.filter(m => getAlertLevel(m) === 'urgent').length;
   const warnCount = meds.filter(m => getAlertLevel(m) === 'warning').length;
   const okCount = meds.filter(m => getAlertLevel(m) === 'ok').length;
-
-  document.getElementById('home-summary').innerHTML = `
+  document.getElementById('meds-summary').innerHTML = `
     <div class="summary-stat"><div class="summary-stat-val" style="color:var(--urgent);">${urgentCount}</div><div class="summary-stat-label">דחוף</div></div>
     <div class="summary-stat"><div class="summary-stat-val" style="color:var(--warn);">${warnCount}</div><div class="summary-stat-label">בקרוב</div></div>
     <div class="summary-stat"><div class="summary-stat-val" style="color:var(--ok);">${okCount || meds.length}</div><div class="summary-stat-label">${okCount ? 'תקין' : 'סה"כ'}</div></div>
   `;
 
-  if (!meds.length) {
-    document.getElementById('home-alerts').innerHTML = `<div class="empty"><div class="empty-icon">💊</div><div class="empty-title">אין תרופות עדיין</div><div class="empty-sub">עבור לעמוד תרופות להוסיף</div></div>`;
-    return;
-  }
-
-  let html = '';
-
-  // Med supply alerts
-  const medAlerts = meds
-    .filter(m => ['urgent','warning'].includes(getAlertLevel(m)))
-    .sort((a,b) => {
-      const order = {urgent:0, warning:1};
-      return (order[getAlertLevel(a)]??2) - (order[getAlertLevel(b)]??2);
-    });
-
-  if (medAlerts.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">מלאי תרופות</div>`;
-    medAlerts.forEach(m => {
-      const days = calcDaysRemaining(m);
-      const level = getAlertLevel(m);
-      const icon = level === 'urgent' ? '🔴' : '🟡';
-      const daysText = days === null ? 'לא הוזנה רכישה'
-        : days <= 0 ? `נגמר לפני ${Math.abs(days)} ימים`
-        : `נשאר ${days} ימים`;
-      const nextPur = calcNextPurchaseDate(m);
-      const todayNow = new Date(); todayNow.setHours(0,0,0,0);
-      const canBuy = !nextPur || nextPur <= todayNow;
-      const nextPurStr = nextPur ? fmtDate(nextPur.toISOString().slice(0,10)) : '';
-      html += `<div class="alert-card ${level}" style="cursor:pointer;" onclick="showPage('meds',document.querySelector('[data-page=meds]'))">
-        <div class="alert-icon">${icon}</div>
-        <div style="flex:1;min-width:0;">
-          <div class="alert-title">${m.name}${m.dosage?' · <span style="font-weight:400;">'+m.dosage+'</span>':''}</div>
-          <div class="alert-sub">${personName(m.personId)} · ${daysText}${!canBuy?` · <span style="color:var(--urgent);font-weight:500;">ניתן לרכוש מ-${nextPurStr}</span>`:''}</div>
-        </div>
-        ${canBuy
-          ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();openAddPurchase(${m.id})">+ רכישה</button>`
-          : `<div style="font-size:11px;color:var(--urgent);font-weight:600;text-align:center;min-width:56px;line-height:1.3;">מ-${nextPurStr}</div>`
-        }
-      </div>`;
-    });
-  }
-
-  // Rx alerts
-  const rxAlertItems = [];
-  meds.forEach(m => getRxAlerts(m).forEach(a => rxAlertItems.push({m, a})));
-  if (rxAlertItems.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin:${medAlerts.length?'16':'0'}px 0 8px;">מרשמים</div>`;
-    rxAlertItems.forEach(({m, a}) => {
-      html += `<div class="alert-card ${a.level}">
-        <div class="alert-icon">📋</div>
-        <div>
-          <div class="alert-title">${personName(m.personId)}</div>
-          <div class="alert-sub">${m.name} · ${a.text}</div>
-        </div>
-      </div>`;
-    });
-  }
-
-  if (!medAlerts.length && !rxAlertItems.length) {
-    html = `<div class="card" style="text-align:center;padding:30px 20px;">
-      <div style="font-size:44px;margin-bottom:12px;">✅</div>
-      <div style="font-size:16px;font-weight:600;margin-bottom:5px;">הכל תקין</div>
-      <div style="font-size:13px;color:var(--text3);">אין התראות פעילות</div>
-    </div>`;
-  }
-
-  document.getElementById('home-alerts').innerHTML = html;
-}
-
-// --- Meds ---
-let medsPersonFilter = 0;
-let expandedMeds = new Set();
-
-function renderMeds() {
-  const tabsEl = document.getElementById('person-tabs');
-  tabsEl.innerHTML =
+  // Person tabs
+  document.getElementById('person-tabs').innerHTML =
     `<button class="person-tab ${medsPersonFilter===0?'active':''}" onclick="setPersonFilter(0)">הכל</button>` +
     state.people.map(p =>
       `<button class="person-tab ${medsPersonFilter===p.id?'active':''}" onclick="setPersonFilter(${p.id})">${p.name}</button>`
     ).join('');
 
   const filtered = medsPersonFilter === 0
-    ? state.medications
-    : state.medications.filter(m => m.personId === medsPersonFilter);
+    ? meds
+    : meds.filter(m => m.personId === medsPersonFilter);
 
   const el = document.getElementById('meds-list');
   if (!filtered.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">💊</div><div class="empty-title">אין תרופות</div><div class="empty-sub">לחץ + להוסיף</div></div>`;
+    el.innerHTML = `<div class="empty"><div class="empty-icon">💊</div><div class="empty-title">אין תרופות</div><div class="empty-sub">לחץ + תרופה להוסיף</div></div>`;
     return;
   }
 
-  // Group by person
+  // Group by person, sort each group by alert level
   const groups = {};
   state.people.forEach(p => { groups[p.id] = []; });
   filtered.forEach(m => { if (!groups[m.personId]) groups[m.personId] = []; groups[m.personId].push(m); });
+  Object.values(groups).forEach(g => g.sort((a,b) => (alertOrder[getAlertLevel(a)]??3) - (alertOrder[getAlertLevel(b)]??3)));
 
   let html = '';
   state.people.forEach(p => {
-    const meds = groups[p.id] || [];
-    if (!meds.length) return;
+    const pMeds = groups[p.id] || [];
+    if (!pMeds.length) return;
     if (medsPersonFilter === 0) {
       html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin:${html?'16':'0'}px 0 8px;">${p.name}</div>`;
     }
-    meds.forEach(m => { html += renderMedCard(m); });
+    pMeds.forEach(m => { html += renderMedCard(m); });
   });
   el.innerHTML = html;
 }
@@ -869,13 +790,13 @@ function saveMed() {
   } else {
     state.medications.push(med);
   }
-  save(); closeModal('modal-med'); renderMeds(); renderHome();
+  save(); closeModal('modal-med'); renderMeds();
 }
 
 function deleteMed() {
   if (!editingMedId || !confirm('למחוק תרופה זו?')) return;
   state.medications = state.medications.filter(m=>m.id!==editingMedId);
-  save(); closeModal('modal-med'); renderMeds(); renderHome();
+  save(); closeModal('modal-med'); renderMeds();
 }
 
 // --- Modal: Purchase ---
@@ -938,13 +859,13 @@ function savePurchase() {
     value,
     note: document.getElementById('pur-note').value.trim(),
   });
-  save(); closeModal('modal-purchase'); renderMeds(); renderHome();
+  save(); closeModal('modal-purchase'); renderMeds();
 }
 
 function deletePurchase(medId, purchaseId) {
   const m = state.medications.find(m=>m.id===medId); if (!m) return;
   m.purchases = (m.purchases||[]).filter(p=>p.id!==purchaseId);
-  save(); renderMeds(); renderHome();
+  save(); renderMeds();
 }
 
 // --- Modals ---
@@ -970,7 +891,7 @@ function importData(ev) {
       const d = JSON.parse(e.target.result);
       if (!d.medications || !d.people) { alert('קובץ לא תקין'); return; }
       if (!confirm('לייבא? הנתונים הנוכחיים יוחלפו.')) return;
-      state = d; save(); renderHome(); renderSettings();
+      state = d; save(); renderMeds(); renderSettings();
     } catch { alert('שגיאה בקריאת הקובץ'); }
   };
   reader.readAsText(file);
@@ -978,7 +899,7 @@ function importData(ev) {
 
 // --- Init ---
 load();
-renderHome();
+renderMeds();
 </script>
 </body>
 </html>
