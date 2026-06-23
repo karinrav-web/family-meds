@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>מעקב תרופות</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+:root {
+  --accent: #0d9488;
+  --accent-light: #f0fdfa;
+  --urgent: #dc2626;
+  --urgent-light: #fef2f2;
+  --warn: #d97706;
+  --warn-light: #fffbeb;
+  --ok: #16a34a;
+  --ok-light: #f0fdf4;
+  --purple: #7c3aed;
+  --purple-light: #f5f3ff;
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface2: #f8fafc;
+  --border: #e2e8f0;
+  --border2: #cbd5e1;
+  --text: #1e293b;
+  --text2: #475569;
+  --text3: #94a3b8;
+  --nav-h: 64px;
+  --radius: 14px;
+  --radius-sm: 8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Rubik', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; direction: rtl; }
+
+.nav { position: fixed; bottom: 0; left: 0; right: 0; height: var(--nav-h); background: var(--surface); border-top: 1px solid var(--border); display: flex; z-index: 100; safe-area-inset-bottom: env(safe-area-inset-bottom); }
+.nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; border: none; background: none; color: var(--text3); font-family: 'Rubik', sans-serif; font-size: 11px; transition: color 0.15s; }
+.nav-btn.active { color: var(--accent); }
+.nav-btn svg { width: 22px; height: 22px; }
+
+.page { display: none; padding: 16px 16px calc(var(--nav-h) + 24px); max-width: 600px; margin: 0 auto; }
+.page.active { display: block; }
+
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-top: 12px; }
+.page-title { font-size: 22px; font-weight: 700; }
+
+.card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.card-title { font-size: 12px; font-weight: 600; color: var(--text3); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
+
+/* Med cards */
+.med-card { background: var(--surface); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.med-card-bar { height: 4px; }
+.med-card-bar.urgent { background: var(--urgent); }
+.med-card-bar.warning { background: var(--warn); }
+.med-card-bar.ok { background: var(--ok); }
+.med-card-bar.none { background: var(--border2); }
+.med-card-body { padding: 14px 16px; cursor: pointer; }
+.med-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.med-card-name { font-size: 17px; font-weight: 600; line-height: 1.2; }
+.med-card-sub { font-size: 12px; color: var(--text3); margin-top: 3px; }
+.med-days-box { text-align: center; flex-shrink: 0; }
+.med-days { font-size: 30px; font-weight: 700; line-height: 1; }
+.med-days.urgent { color: var(--urgent); }
+.med-days.warning { color: var(--warn); }
+.med-days.ok { color: var(--ok); }
+.med-days.none { color: var(--text3); }
+.med-days-label { font-size: 10px; color: var(--text3); white-space: nowrap; }
+.med-card-footer { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+
+/* Alerts */
+.alert-card { border-radius: var(--radius-sm); padding: 13px 14px; margin-bottom: 8px; display: flex; gap: 11px; align-items: center; border: 1px solid transparent; }
+.alert-card.urgent { background: var(--urgent-light); border-color: #fecaca; }
+.alert-card.warning { background: var(--warn-light); border-color: #fde68a; }
+.alert-card.info { background: var(--purple-light); border-color: #ddd6fe; }
+.alert-icon { font-size: 20px; flex-shrink: 0; }
+.alert-title { font-size: 14px; font-weight: 600; }
+.alert-sub { font-size: 12px; color: var(--text2); margin-top: 1px; }
+
+/* Badges */
+.badge { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.badge-urgent { background: var(--urgent-light); color: var(--urgent); }
+.badge-warn { background: var(--warn-light); color: var(--warn); }
+.badge-ok { background: var(--ok-light); color: var(--ok); }
+.badge-gray { background: var(--surface2); color: var(--text3); border: 1px solid var(--border); }
+.badge-teal { background: var(--accent-light); color: var(--accent); }
+.badge-purple { background: var(--purple-light); color: var(--purple); }
+
+/* Summary */
+.summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.summary-stat { background: var(--surface); border-radius: var(--radius-sm); padding: 14px 10px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.summary-stat-val { font-size: 28px; font-weight: 700; line-height: 1; }
+.summary-stat-label { font-size: 11px; color: var(--text3); margin-top: 5px; }
+
+/* Person tabs */
+.person-tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+.person-tab { padding: 7px 16px; border-radius: 20px; border: 1.5px solid var(--border2); background: var(--surface); font-size: 13px; font-family: 'Rubik', sans-serif; color: var(--text2); cursor: pointer; font-weight: 500; }
+.person-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Expanded section */
+.med-expanded { border-top: 1px solid var(--border); padding: 14px 16px; }
+.exp-actions { display: flex; gap: 8px; margin-bottom: 14px; }
+.section-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 8px; }
+.purchase-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.purchase-row:last-child { border-bottom: none; }
+.rx-box { background: var(--purple-light); border: 1px solid #ddd6fe; border-radius: var(--radius-sm); padding: 11px 13px; margin-top: 12px; }
+.rx-box-title { font-size: 11px; font-weight: 600; color: var(--purple); margin-bottom: 7px; text-transform: uppercase; }
+.rx-row { font-size: 13px; margin-bottom: 3px; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: var(--radius-sm); border: none; font-family: 'Rubik', sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-outline { background: var(--surface2); color: var(--text2); border: 1px solid var(--border2); }
+.btn-danger { background: var(--urgent-light); color: var(--urgent); border: 1px solid #fecaca; }
+.btn-sm { padding: 6px 13px; font-size: 12px; }
+
+.fab { position: fixed; bottom: calc(var(--nav-h) + 14px); left: 16px; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 28px; cursor: pointer; box-shadow: 0 4px 14px rgba(13,148,136,.45); display: none; align-items: center; justify-content: center; z-index: 90; line-height: 1; }
+
+/* Modals */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; align-items: flex-end; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--surface); border-radius: 20px 20px 0 0; width: 100%; max-width: 600px; max-height: 92vh; overflow-y: auto; padding: 20px 20px 30px; }
+.modal-title { font-size: 18px; font-weight: 700; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; }
+.modal-close { background: none; border: none; font-size: 22px; color: var(--text3); cursor: pointer; padding: 0 4px; }
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+/* Form */
+.form-group { margin-bottom: 13px; }
+.form-label { font-size: 12px; color: var(--text2); font-weight: 500; margin-bottom: 5px; display: block; }
+.form-input { width: 100%; padding: 10px 12px; font-size: 14px; font-family: 'Rubik', sans-serif; border: 1.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); outline: none; direction: rtl; }
+.form-input:focus { border-color: var(--accent); }
+select.form-input { cursor: pointer; }
+textarea.form-input { resize: vertical; min-height: 68px; }
+.form-row { display: flex; gap: 10px; }
+.form-row .form-group { flex: 1; min-width: 0; }
+
+.toggle-group { display: flex; border: 1.5px solid var(--border2); border-radius: var(--radius-sm); overflow: hidden; }
+.toggle-btn { flex: 1; padding: 9px 6px; font-size: 13px; font-family: 'Rubik', sans-serif; border: none; background: var(--surface); color: var(--text2); cursor: pointer; }
+.toggle-btn.active { background: var(--accent); color: #fff; font-weight: 600; }
+
+/* Settings */
+.settings-row { display: flex; align-items: center; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid var(--border); gap: 10px; }
+.settings-row:last-child { border-bottom: none; }
+.settings-label { font-size: 14px; font-weight: 500; }
+.settings-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+/* Empty */
+.empty { text-align: center; padding: 48px 20px; color: var(--text3); }
+.empty-icon { font-size: 52px; margin-bottom: 14px; }
+.empty-title { font-size: 16px; color: var(--text2); font-weight: 500; margin-bottom: 6px; }
+.empty-sub { font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div id="page-home" class="page active">
+  <div class="page-header"><div class="page-title">מעקב תרופות 💊</div></div>
+  <div class="summary-row" id="home-summary"></div>
+  <div id="home-alerts"></div>
+</div>
+
+<div id="page-meds" class="page">
+  <div class="page-header"><div class="page-title">תרופות</div></div>
+  <div class="person-tabs" id="person-tabs"></div>
+  <div id="meds-list"></div>
+</div>
+
+<div id="page-settings" class="page">
+  <div class="page-header"><div class="page-title">הגדרות</div></div>
+  <div class="card">
+    <div class="card-title">שמות אנשים</div>
+    <div id="settings-people"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">התראות</div>
+    <div class="settings-row">
+      <div><div class="settings-label">ימי התראה לפני גמר</div><div class="settings-sub">ברירת מחדל לתרופות חדשות</div></div>
+      <input type="number" id="settings-alert-days" min="1" max="60" style="width:64px;padding:7px;font-size:14px;text-align:center;border:1.5px solid var(--border2);border-radius:var(--radius-sm);font-family:'Rubik',sans-serif;" onchange="saveSettings()" />
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">גיבוי נתונים</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn btn-outline" onclick="exportData()">📤 ייצוא</button>
+      <label class="btn btn-outline" style="cursor:pointer;">📥 ייבוא<input type="file" accept=".json" onchange="importData(event)" style="display:none"/></label>
+    </div>
+  </div>
+  <div style="text-align:center;padding:20px;font-size:12px;color:var(--text3);">כל הנתונים נשמרים מקומית במכשיר זה</div>
+</div>
+
+<button class="fab" id="fab" onclick="openAddMed()">+</button>
+
+<nav class="nav">
+  <button class="nav-btn active" data-page="home" onclick="showPage('home',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    דשבורד
+  </button>
+  <button class="nav-btn" data-page="meds" onclick="showPage('meds',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+    תרופות
+  </button>
+  <button class="nav-btn" data-page="settings" onclick="showPage('settings',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    הגדרות
+  </button>
+</nav>
+
+<!-- Modal: Add/Edit Medication -->
+<div class="modal-overlay" id="modal-med">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="modal-med-title">תרופה חדשה</span>
+      <button class="modal-close" onclick="closeModal('modal-med')">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="flex:2;">
+        <label class="form-label">שם התרופה *</label>
+        <input type="text" class="form-input" id="med-name" placeholder="לדוגמא: קסלר" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">מינון</label>
+        <input type="text" class="form-input" id="med-dosage" placeholder="10mg" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">לאדם</label>
+        <select class="form-input" id="med-person"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">כמוסות ליום</label>
+        <input type="number" class="form-input" id="med-ppd" min="0.5" step="0.5" value="1" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">תדירות (טקסט חופשי)</label>
+      <input type="text" class="form-input" id="med-freq" placeholder="פעם ביום / פעמיים ביום / לפי הצורך" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">הערות</label>
+      <textarea class="form-input" id="med-notes" placeholder="הערות..."></textarea>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;gap:10px;padding:10px 0;">
+      <input type="checkbox" id="med-restricted" style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+      <label for="med-restricted" style="font-size:14px;color:var(--text2);cursor:pointer;">הגבלת רכישה — כל 29 יום (למשל Attent)</label>
+    </div>
+    <div class="divider"></div>
+    <div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">התראות</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">התרא X ימים לפני גמר</label>
+        <input type="number" class="form-input" id="med-alert-days" min="0" value="7" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">התרא כשנשארות פחות מ-X כמוסות</label>
+        <input type="number" class="form-input" id="med-alert-pills" min="0" value="0" placeholder="0 = כבוי" />
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">מרשם</div>
+    <div class="form-group">
+      <div class="toggle-group">
+        <button class="toggle-btn active" id="rx-type-none" onclick="setRxType('none')">ללא מרשם</button>
+        <button class="toggle-btn" id="rx-type-required" onclick="setRxType('required')">נדרש מרשם</button>
+      </div>
+    </div>
+    <div id="rx-fields" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">שם הרופא</label>
+        <input type="text" class="form-input" id="rx-doctor" placeholder='ד"ר...' />
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:2;">
+          <label class="form-label">תאריך תוקף מרשם הבא</label>
+          <input type="date" class="form-input" id="rx-expiry" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">חידושים שנשארו</label>
+          <input type="number" class="form-input" id="rx-refills" min="0" placeholder="אופציונלי" />
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:18px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveMed()">שמור</button>
+      <button class="btn btn-danger" id="med-delete-btn" style="display:none;" onclick="deleteMed()">מחק</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Add Purchase -->
+<div class="modal-overlay" id="modal-purchase">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="modal-purchase-title">רכישה חדשה</span>
+      <button class="modal-close" onclick="closeModal('modal-purchase')">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">תאריך רכישה</label>
+      <input type="date" class="form-input" id="pur-date" />
+      <div id="pur-next-info" style="display:none;font-size:12px;padding:6px 10px;border-radius:6px;margin-top:6px;"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">בית מרקחת</label>
+      <input type="text" class="form-input" id="pur-pharmacy" placeholder="סופר-פארם / כללית / ..." />
+    </div>
+    <div class="form-group">
+      <label class="form-label">סוג הזנה</label>
+      <div class="toggle-group" style="margin-bottom:8px;">
+        <button class="toggle-btn active" id="pur-type-days" onclick="setPurType('days')">ימי אספקה</button>
+        <button class="toggle-btn" id="pur-type-qty" onclick="setPurType('qty')">כמות כמוסות</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" id="pur-val-label">כמה ימים?</label>
+      <input type="number" class="form-input" id="pur-value" min="1" placeholder="30" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">הערה</label>
+      <input type="text" class="form-input" id="pur-note" placeholder="אופציונלי" />
+    </div>
+    <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="savePurchase()">שמור רכישה</button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'med_tracker_v1';
+const FB_PATH = 'family-meds-data';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBB5JR3ZPAqTvNitrsJ8mK4GkCaGoCWnh4",
+  authDomain: "family-meds-c8900.firebaseapp.com",
+  databaseURL: "https://family-meds-c8900-default-rtdb.firebaseio.com",
+  projectId: "family-meds-c8900",
+  storageBucket: "family-meds-c8900.firebasestorage.app",
+  messagingSenderId: "296873475711",
+  appId: "1:296873475711:web:534e15501861924893494a"
+};
+firebase.initializeApp(firebaseConfig);
+const fbDb = firebase.database();
+
+let state = {
+  people: [
+    { id: 1, name: 'קרין' },
+    { id: 2, name: 'ילד 1' },
+    { id: 3, name: 'ילד 2' },
+  ],
+  medications: [],
+  settings: { defaultAlertDays: 7 }
+};
+
+let _fbSaveTimer = null;
+function save() {
+  // Save to localStorage immediately as cache
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+  // Debounce Firebase writes to avoid too many calls
+  clearTimeout(_fbSaveTimer);
+  _fbSaveTimer = setTimeout(() => {
+    fbDb.ref(FB_PATH).set(state).catch(e => console.warn('Firebase save error', e));
+  }, 500);
+}
+
+function load() {
+  // Load from localStorage first for instant start
+  try {
+    const s = localStorage.getItem(STORAGE_KEY);
+    if (s) { const d = JSON.parse(s); state = { ...state, ...d }; }
+  } catch(e) {}
+
+  // Connect to Firebase and listen for real-time updates
+  fbDb.ref(FB_PATH).on('value', snapshot => {
+    const data = snapshot.val();
+    if (data && data.medications) {
+      state = { ...state, ...data };
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+      // Re-render active page
+      const active = document.querySelector('.page.active');
+      if (active) {
+        const id = active.id.replace('page-', '');
+        if (id === 'home') renderHome();
+        else if (id === 'meds') renderMeds();
+        else if (id === 'settings') renderSettings();
+      }
+    }
+  }, e => console.warn('Firebase listen error', e));
+}
+
+// --- Utils ---
+function todayStr() { return new Date().toISOString().slice(0,10); }
+function parseDate(str) {
+  if (!str) return null;
+  const [y,m,d] = str.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function fmtDate(str) {
+  if (!str) return '';
+  const d = parseDate(str);
+  return d.getDate() + '/' + (d.getMonth()+1) + '/' + d.getFullYear();
+}
+function personName(id) {
+  return state.people.find(p => p.id === id)?.name || '—';
+}
+
+// --- Calculations ---
+function calcEndDate(med) {
+  if (!med.purchases?.length) return null;
+  const ppd = med.pillsPerDay || 1;
+  const sorted = [...med.purchases].sort((a,b) => a.date.localeCompare(b.date));
+  let endMs = null;
+  sorted.forEach(p => {
+    const days = p.inputType === 'days' ? (p.value || 0) : Math.floor((p.value || 0) / ppd);
+    const pMs = parseDate(p.date).getTime();
+    const pEndMs = pMs + days * 86400000;
+    if (endMs === null) {
+      endMs = pEndMs;
+    } else if (pMs <= endMs) {
+      endMs += days * 86400000; // stacks on existing supply
+    } else {
+      endMs = pEndMs; // gap — start fresh
+    }
+  });
+  return endMs ? new Date(endMs) : null;
+}
+
+function calcDaysRemaining(med) {
+  const end = calcEndDate(med);
+  if (!end) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.ceil((end - today) / 86400000);
+}
+
+function calcNextPurchaseDate(med) {
+  if (!med.restricted29 || !med.purchases?.length) return null;
+  const last = [...med.purchases].sort((a,b) => b.date.localeCompare(a.date))[0];
+  return new Date(parseDate(last.date).getTime() + 29 * 86400000);
+}
+
+function getLastPurchase(med) {
+  if (!med.purchases?.length) return null;
+  return [...med.purchases].sort((a,b) => b.date.localeCompare(a.date))[0];
+}
+
+function calcDaysSinceLastPurchase(med) {
+  const last = getLastPurchase(med);
+  if (!last) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.floor((today - parseDate(last.date)) / 86400000);
+}
+
+function canPurchaseOnDate(med, dateStr) {
+  const next = calcNextPurchaseDate(med);
+  if (!next) return true;
+  return parseDate(dateStr).getTime() >= next.getTime();
+}
+
+function calcPillsRemaining(med) {
+  const days = calcDaysRemaining(med);
+  if (days === null) return null;
+  return Math.round(days * (med.pillsPerDay || 1));
+}
+
+function getAlertLevel(med) {
+  const days = calcDaysRemaining(med);
+  if (days === null) return 'none';
+  if (days <= 0) return 'urgent';
+  const alertDays = med.alertDays ?? state.settings.defaultAlertDays;
+  if (alertDays > 0 && days <= alertDays) return 'warning';
+  const pills = calcPillsRemaining(med);
+  if ((med.alertMinPills || 0) > 0 && pills !== null && pills <= med.alertMinPills) return 'warning';
+  return 'ok';
+}
+
+function getRxAlerts(med) {
+  const alerts = [];
+  const rx = med.prescription;
+  if (!rx || rx.type === 'none') return alerts;
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const expiry = rx.expiryDate ? parseDate(rx.expiryDate) : null;
+  const nextPur = calcNextPurchaseDate(med);
+
+  // "no refills" takes priority — show only that, skip expiry checks
+  if (rx.refillsLeft != null && rx.refillsLeft <= 0) {
+    alerts.push({ level: 'urgent', text: 'אין חידושים — יש לפנות לרופא לחידוש מרשם' });
+    return alerts;
+  }
+
+  if (!expiry) {
+    // only alert if there's a past purchase — meaning they're actively tracking this med
+    if (med.purchases?.length) {
+      alerts.push({ level: 'urgent', text: 'אין תאריך תוקף מרשם — יש לעדכן' });
+    }
+  } else if (expiry < today) {
+    alerts.push({ level: 'urgent', text: `מרשם פג תוקף (${fmtDate(rx.expiryDate)}) — יש לחדש` });
+  } else if (nextPur && expiry < nextPur) {
+    alerts.push({ level: 'urgent', text: `המרשם יפוג (${fmtDate(rx.expiryDate)}) לפני הרכישה הבאה` });
+  } else {
+    const daysToExpiry = Math.ceil((expiry - today) / 86400000);
+    if (daysToExpiry <= 3) {
+      alerts.push({ level: 'urgent', text: `מרשם פוקע בעוד ${daysToExpiry} ימים` });
+    }
+  }
+
+  return alerts;
+}
+
+// --- Nav ---
+function showPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (btn) btn.classList.add('active');
+  document.getElementById('fab').style.display = id === 'meds' ? 'flex' : 'none';
+  if (id === 'home') renderHome();
+  if (id === 'meds') renderMeds();
+  if (id === 'settings') renderSettings();
+}
+
+// --- Home ---
+function renderHome() {
+  const meds = state.medications;
+  const urgentCount = meds.filter(m => getAlertLevel(m) === 'urgent').length;
+  const warnCount = meds.filter(m => getAlertLevel(m) === 'warning').length;
+  const okCount = meds.filter(m => getAlertLevel(m) === 'ok').length;
+
+  document.getElementById('home-summary').innerHTML = `
+    <div class="summary-stat"><div class="summary-stat-val" style="color:var(--urgent);">${urgentCount}</div><div class="summary-stat-label">דחוף</div></div>
+    <div class="summary-stat"><div class="summary-stat-val" style="color:var(--warn);">${warnCount}</div><div class="summary-stat-label">בקרוב</div></div>
+    <div class="summary-stat"><div class="summary-stat-val" style="color:var(--ok);">${okCount || meds.length}</div><div class="summary-stat-label">${okCount ? 'תקין' : 'סה"כ'}</div></div>
+  `;
+
+  if (!meds.length) {
+    document.getElementById('home-alerts').innerHTML = `<div class="empty"><div class="empty-icon">💊</div><div class="empty-title">אין תרופות עדיין</div><div class="empty-sub">עבור לעמוד תרופות להוסיף</div></div>`;
+    return;
+  }
+
+  let html = '';
+
+  // Med supply alerts
+  const medAlerts = meds
+    .filter(m => ['urgent','warning'].includes(getAlertLevel(m)))
+    .sort((a,b) => {
+      const order = {urgent:0, warning:1};
+      return (order[getAlertLevel(a)]??2) - (order[getAlertLevel(b)]??2);
+    });
+
+  if (medAlerts.length) {
+    html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">מלאי תרופות</div>`;
+    medAlerts.forEach(m => {
+      const days = calcDaysRemaining(m);
+      const level = getAlertLevel(m);
+      const icon = level === 'urgent' ? '🔴' : '🟡';
+      const daysText = days === null ? 'לא הוזנה רכישה'
+        : days <= 0 ? `נגמר לפני ${Math.abs(days)} ימים`
+        : `נשאר ${days} ימים`;
+      const nextPur = calcNextPurchaseDate(m);
+      const todayNow = new Date(); todayNow.setHours(0,0,0,0);
+      const canBuy = !nextPur || nextPur <= todayNow;
+      const nextPurStr = nextPur ? fmtDate(nextPur.toISOString().slice(0,10)) : '';
+      html += `<div class="alert-card ${level}" style="cursor:pointer;" onclick="showPage('meds',document.querySelector('[data-page=meds]'))">
+        <div class="alert-icon">${icon}</div>
+        <div style="flex:1;min-width:0;">
+          <div class="alert-title">${m.name}${m.dosage?' · <span style="font-weight:400;">'+m.dosage+'</span>':''}</div>
+          <div class="alert-sub">${personName(m.personId)} · ${daysText}${!canBuy?` · <span style="color:var(--urgent);font-weight:500;">ניתן לרכוש מ-${nextPurStr}</span>`:''}</div>
+        </div>
+        ${canBuy
+          ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();openAddPurchase(${m.id})">+ רכישה</button>`
+          : `<div style="font-size:11px;color:var(--urgent);font-weight:600;text-align:center;min-width:56px;line-height:1.3;">מ-${nextPurStr}</div>`
+        }
+      </div>`;
+    });
+  }
+
+  // Rx alerts
+  const rxAlertItems = [];
+  meds.forEach(m => getRxAlerts(m).forEach(a => rxAlertItems.push({m, a})));
+  if (rxAlertItems.length) {
+    html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin:${medAlerts.length?'16':'0'}px 0 8px;">מרשמים</div>`;
+    rxAlertItems.forEach(({m, a}) => {
+      html += `<div class="alert-card ${a.level}">
+        <div class="alert-icon">📋</div>
+        <div>
+          <div class="alert-title">${personName(m.personId)}</div>
+          <div class="alert-sub">${m.name} · ${a.text}</div>
+        </div>
+      </div>`;
+    });
+  }
+
+  if (!medAlerts.length && !rxAlertItems.length) {
+    html = `<div class="card" style="text-align:center;padding:30px 20px;">
+      <div style="font-size:44px;margin-bottom:12px;">✅</div>
+      <div style="font-size:16px;font-weight:600;margin-bottom:5px;">הכל תקין</div>
+      <div style="font-size:13px;color:var(--text3);">אין התראות פעילות</div>
+    </div>`;
+  }
+
+  document.getElementById('home-alerts').innerHTML = html;
+}
+
+// --- Meds ---
+let medsPersonFilter = 0;
+let expandedMeds = new Set();
+
+function renderMeds() {
+  const tabsEl = document.getElementById('person-tabs');
+  tabsEl.innerHTML =
+    `<button class="person-tab ${medsPersonFilter===0?'active':''}" onclick="setPersonFilter(0)">הכל</button>` +
+    state.people.map(p =>
+      `<button class="person-tab ${medsPersonFilter===p.id?'active':''}" onclick="setPersonFilter(${p.id})">${p.name}</button>`
+    ).join('');
+
+  const filtered = medsPersonFilter === 0
+    ? state.medications
+    : state.medications.filter(m => m.personId === medsPersonFilter);
+
+  const el = document.getElementById('meds-list');
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">💊</div><div class="empty-title">אין תרופות</div><div class="empty-sub">לחץ + להוסיף</div></div>`;
+    return;
+  }
+
+  // Group by person
+  const groups = {};
+  state.people.forEach(p => { groups[p.id] = []; });
+  filtered.forEach(m => { if (!groups[m.personId]) groups[m.personId] = []; groups[m.personId].push(m); });
+
+  let html = '';
+  state.people.forEach(p => {
+    const meds = groups[p.id] || [];
+    if (!meds.length) return;
+    if (medsPersonFilter === 0) {
+      html += `<div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin:${html?'16':'0'}px 0 8px;">${p.name}</div>`;
+    }
+    meds.forEach(m => { html += renderMedCard(m); });
+  });
+  el.innerHTML = html;
+}
+
+function setPersonFilter(id) {
+  medsPersonFilter = id;
+  renderMeds();
+}
+
+function renderMedCard(m) {
+  const days = calcDaysRemaining(m);
+  const level = getAlertLevel(m);
+  const rxAlerts = getRxAlerts(m);
+  const isExpanded = expandedMeds.has(m.id);
+  const endDate = calcEndDate(m);
+
+  let daysHtml = '';
+  if (days === null) {
+    daysHtml = `<div class="med-days none" style="font-size:20px;">—</div><div class="med-days-label">לא הוזן</div>`;
+  } else if (days <= 0) {
+    daysHtml = `<div class="med-days urgent">0</div><div class="med-days-label">נגמר!</div>`;
+  } else {
+    daysHtml = `<div class="med-days ${level}">${days}</div><div class="med-days-label">ימים</div>`;
+    if (endDate) daysHtml += `<div style="font-size:10px;color:var(--text3);margin-top:1px;">עד ${fmtDate(endDate.toISOString().slice(0,10))}</div>`;
+  }
+
+  let badges = '';
+  if (m.frequencyText) badges += `<span class="badge badge-gray">${m.frequencyText}</span>`;
+  if (m.prescription?.type && m.prescription.type !== 'none') {
+    if (rxAlerts.some(a => a.level === 'urgent')) {
+      badges += `<span class="badge badge-urgent">📋 מרשם — דחוף</span>`;
+    } else if (rxAlerts.length) {
+      badges += `<span class="badge badge-warn">📋 מרשם — שים לב</span>`;
+    } else if (m.prescription.expiryDate) {
+      badges += `<span class="badge badge-ok">📋 מרשם תקף</span>`;
+    } else {
+      badges += `<span class="badge badge-urgent">📋 אין מרשם</span>`;
+    }
+  }
+
+  let expandedHtml = '';
+  if (isExpanded) {
+    const purchases = [...(m.purchases||[])].sort((a,b) => b.date.localeCompare(a.date));
+    const purRows = purchases.length
+      ? purchases.map(p => `<div class="purchase-row">
+          <div style="flex:1;">
+            <div style="font-size:13px;font-weight:500;">${fmtDate(p.date)}</div>
+            <div style="font-size:11px;color:var(--text3);">${p.pharmacy||''}${p.note?' · '+p.note:''}</div>
+          </div>
+          <span style="font-size:13px;font-weight:600;color:var(--accent);">${p.value} ${p.inputType==='days'?'יום':'כמוסות'}</span>
+          <button onclick="event.stopPropagation();deletePurchase(${m.id},${p.id})" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:2px 8px;line-height:1;">✕</button>
+        </div>`)
+        .join('')
+      : `<div style="font-size:13px;color:var(--text3);padding:6px 0;">אין רכישות מוזנות</div>`;
+
+    let rxHtml = '';
+    const rx = m.prescription;
+    if (rx?.type && rx.type !== 'none') {
+      const rxExpiry = rx.expiryDate ? parseDate(rx.expiryDate) : null;
+      const rxToday = new Date(); rxToday.setHours(0,0,0,0);
+      const rxNextPur = calcNextPurchaseDate(m);
+      let rxStatus, rxStatusColor;
+      if (!rxExpiry) {
+        rxStatus = '⚠️ אין מרשם — יש לבקש חידוש מהרופא';
+        rxStatusColor = 'var(--urgent)';
+      } else if (rxExpiry < rxToday) {
+        rxStatus = `פג תוקף (${fmtDate(rx.expiryDate)}) — יש לחדש`;
+        rxStatusColor = 'var(--urgent)';
+      } else if (rxNextPur && rxExpiry < rxNextPur) {
+        rxStatus = `⚠️ יפוג (${fmtDate(rx.expiryDate)}) לפני הרכישה הבאה`;
+        rxStatusColor = 'var(--warn)';
+      } else {
+        rxStatus = `✓ תקף עד ${fmtDate(rx.expiryDate)}`;
+        rxStatusColor = 'var(--ok)';
+      }
+      rxHtml = `<div class="rx-box">
+        <div class="rx-box-title">מרשם</div>
+        ${rx.doctor?`<div class="rx-row">רופא: <strong>${rx.doctor}</strong></div>`:''}
+        <div class="rx-row" style="color:${rxStatusColor};font-weight:600;margin-top:4px;">${rxStatus}</div>
+        ${rx.refillsLeft != null?`<div class="rx-row" style="margin-top:4px;">חידושים שנשארו: <strong>${rx.refillsLeft}</strong></div>`:''}
+      </div>`;
+    }
+
+    const nextPur = calcNextPurchaseDate(m);
+    const todayExp = new Date(); todayExp.setHours(0,0,0,0);
+    const canBuyExp = !nextPur || nextPur <= todayExp;
+    const nextPurHtml = nextPur
+      ? `<div style="font-size:12px;margin-top:8px;padding:6px 10px;border-radius:6px;background:${canBuyExp?'var(--ok-light)':'var(--urgent-light)'};color:${canBuyExp?'var(--ok)':'var(--urgent)'};">
+           ${canBuyExp ? '✓ ניתן לרכוש כעת' : '⏳ קנייה מותרת מ-' + fmtDate(nextPur.toISOString().slice(0,10)) + ' (29 ימים מהרכישה האחרונה)'}
+         </div>`
+      : '';
+
+    expandedHtml = `<div class="med-expanded" onclick="event.stopPropagation()">
+      <div class="exp-actions">
+        <button class="btn btn-primary btn-sm" onclick="openAddPurchase(${m.id})">+ רכישה</button>
+        <button class="btn btn-outline btn-sm" onclick="openEditMed(${m.id})">✏️ ערוך</button>
+      </div>
+      <div class="section-label">היסטוריית רכישות</div>
+      ${purRows}
+      ${nextPurHtml}
+      ${m.notes?`<div style="margin-top:10px;font-size:13px;color:var(--text2);background:var(--surface2);border-radius:var(--radius-sm);padding:9px 11px;">${m.notes}</div>`:''}
+      ${rxHtml}
+    </div>`;
+  }
+
+  return `<div class="med-card">
+    <div class="med-card-bar ${level}"></div>
+    <div class="med-card-body" onclick="toggleMedExpand(${m.id})">
+      <div class="med-card-top">
+        <div style="flex:1;min-width:0;">
+          <div class="med-card-name">${m.name}${m.dosage?` <span style="font-size:13px;font-weight:400;color:var(--text3);">${m.dosage}</span>`:''}</div>
+          <div class="med-card-sub">${personName(m.personId)}${m.pillsPerDay&&m.pillsPerDay!==1?' · '+m.pillsPerDay+' כמוסות/יום':''}</div>
+          ${(()=>{
+            const last = getLastPurchase(m);
+            const daysSince = calcDaysSinceLastPurchase(m);
+            if (last === null) return `<div style="font-size:12px;color:var(--text3);margin-top:5px;">לא הוזנה רכישה</div>`;
+            if (m.restricted29) {
+              const color = daysSince >= 29 ? 'var(--ok)' : daysSince >= 21 ? 'var(--warn)' : 'var(--text3)';
+              const label = daysSince >= 29 ? `ניתן לרכוש! (${daysSince} ימים)` : `${daysSince} ימים מאז הרכישה`;
+              return `<div style="font-size:12px;color:${color};font-weight:${daysSince>=21?'600':'400'};margin-top:5px;">🛒 ${label} · ${fmtDate(last.date)}</div>`;
+            }
+            return `<div style="font-size:12px;color:var(--text3);margin-top:5px;">🛒 ${daysSince} ימים מאז הרכישה · ${fmtDate(last.date)}</div>`;
+          })()}
+        </div>
+        <div class="med-days-box">${daysHtml}</div>
+      </div>
+      ${badges?`<div class="med-card-footer">${badges}</div>`:''}
+    </div>
+    ${expandedHtml}
+  </div>`;
+}
+
+function toggleMedExpand(id) {
+  if (expandedMeds.has(id)) expandedMeds.delete(id);
+  else expandedMeds.add(id);
+  renderMeds();
+}
+
+// --- Settings ---
+function renderSettings() {
+  document.getElementById('settings-alert-days').value = state.settings.defaultAlertDays;
+  document.getElementById('settings-people').innerHTML = state.people.map(p => `
+    <div class="settings-row">
+      <div class="settings-label" style="flex-shrink:0;">אדם ${p.id}</div>
+      <input type="text" value="${p.name}" style="flex:1;padding:8px 12px;font-size:14px;border:1.5px solid var(--border2);border-radius:var(--radius-sm);font-family:'Rubik',sans-serif;background:var(--surface);color:var(--text);text-align:right;direction:rtl;"
+        onchange="updatePersonName(${p.id},this.value)" />
+    </div>`).join('');
+}
+
+function updatePersonName(id, name) {
+  const p = state.people.find(p => p.id === id);
+  if (p && name.trim()) { p.name = name.trim(); save(); }
+}
+function saveSettings() {
+  state.settings.defaultAlertDays = parseInt(document.getElementById('settings-alert-days').value) || 7;
+  save();
+}
+
+// --- Modal: Med ---
+let editingMedId = null;
+let currentRxType = 'none';
+
+function openAddMed() {
+  editingMedId = null; currentRxType = 'none';
+  document.getElementById('modal-med-title').textContent = 'תרופה חדשה';
+  ['med-name','med-dosage','med-freq','med-notes','rx-doctor','rx-expiry'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('med-ppd').value = '1';
+  document.getElementById('med-alert-days').value = state.settings.defaultAlertDays;
+  document.getElementById('med-alert-pills').value = '0';
+  document.getElementById('rx-refills').value = '';
+  document.getElementById('med-restricted').checked = false;
+  document.getElementById('med-delete-btn').style.display = 'none';
+  document.getElementById('med-person').innerHTML = state.people.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+  setRxType('none');
+  openModal('modal-med');
+}
+
+function openEditMed(id) {
+  const m = state.medications.find(m=>m.id===id); if (!m) return;
+  editingMedId = id;
+  document.getElementById('modal-med-title').textContent = 'עריכת תרופה';
+  document.getElementById('med-name').value = m.name;
+  document.getElementById('med-dosage').value = m.dosage||'';
+  document.getElementById('med-freq').value = m.frequencyText||'';
+  document.getElementById('med-notes').value = m.notes||'';
+  document.getElementById('med-ppd').value = m.pillsPerDay||1;
+  document.getElementById('med-alert-days').value = m.alertDays??state.settings.defaultAlertDays;
+  document.getElementById('med-alert-pills').value = m.alertMinPills||0;
+  document.getElementById('med-restricted').checked = !!m.restricted29;
+  document.getElementById('med-delete-btn').style.display='inline-flex';
+  document.getElementById('med-person').innerHTML = state.people.map(p=>`<option value="${p.id}"${p.id===m.personId?' selected':''}>${p.name}</option>`).join('');
+  const rx = m.prescription||{type:'none'};
+  const rxType = (!rx.type || rx.type === 'none') ? 'none' : 'required';
+  setRxType(rxType);
+  document.getElementById('rx-doctor').value = rx.doctor||'';
+  document.getElementById('rx-refills').value = rx.refillsLeft != null ? rx.refillsLeft : '';
+  document.getElementById('rx-expiry').value = rx.expiryDate||'';
+  openModal('modal-med');
+}
+
+function setRxType(type) {
+  currentRxType = type;
+  ['none','required'].forEach(t => {
+    const el = document.getElementById('rx-type-'+t);
+    if (el) el.classList.toggle('active', t===type);
+  });
+  document.getElementById('rx-fields').style.display = type==='none' ? 'none' : '';
+}
+
+function saveMed() {
+  const name = document.getElementById('med-name').value.trim();
+  if (!name) { alert('יש להזין שם תרופה'); return; }
+  const med = {
+    id: editingMedId || Date.now(),
+    personId: parseInt(document.getElementById('med-person').value),
+    name,
+    dosage: document.getElementById('med-dosage').value.trim(),
+    frequencyText: document.getElementById('med-freq').value.trim(),
+    pillsPerDay: parseFloat(document.getElementById('med-ppd').value)||1,
+    notes: document.getElementById('med-notes').value.trim(),
+    alertDays: parseInt(document.getElementById('med-alert-days').value)||0,
+    alertMinPills: parseInt(document.getElementById('med-alert-pills').value)||0,
+    restricted29: document.getElementById('med-restricted').checked,
+    prescription: {
+      type: currentRxType,
+      doctor: document.getElementById('rx-doctor').value.trim(),
+      refillsLeft: document.getElementById('rx-refills').value !== '' ? parseInt(document.getElementById('rx-refills').value) : null,
+      expiryDate: document.getElementById('rx-expiry').value,
+    },
+    purchases: editingMedId ? (state.medications.find(m=>m.id===editingMedId)?.purchases||[]) : [],
+  };
+  if (editingMedId) {
+    const idx = state.medications.findIndex(m=>m.id===editingMedId);
+    if (idx!==-1) state.medications[idx]=med;
+  } else {
+    state.medications.push(med);
+  }
+  save(); closeModal('modal-med'); renderMeds(); renderHome();
+}
+
+function deleteMed() {
+  if (!editingMedId || !confirm('למחוק תרופה זו?')) return;
+  state.medications = state.medications.filter(m=>m.id!==editingMedId);
+  save(); closeModal('modal-med'); renderMeds(); renderHome();
+}
+
+// --- Modal: Purchase ---
+let addPurchaseMedId = null;
+let currentPurType = 'days';
+
+function openAddPurchase(medId) {
+  addPurchaseMedId = medId;
+  const m = state.medications.find(m=>m.id===medId);
+  document.getElementById('modal-purchase-title').textContent = `רכישה — ${m?.name||''}`;
+  document.getElementById('pur-date').value = todayStr();
+  document.getElementById('pur-pharmacy').value = '';
+  document.getElementById('pur-value').value = '';
+  document.getElementById('pur-note').value = '';
+  setPurType('days');
+
+  const infoEl = document.getElementById('pur-next-info');
+  const nextPur = m ? calcNextPurchaseDate(m) : null;
+  if (nextPur) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const canBuy = nextPur <= today;
+    const nextStr = fmtDate(nextPur.toISOString().slice(0,10));
+    infoEl.style.display = '';
+    infoEl.style.background = canBuy ? 'var(--ok-light)' : 'var(--urgent-light)';
+    infoEl.style.color = canBuy ? 'var(--ok)' : 'var(--urgent)';
+    infoEl.textContent = canBuy
+      ? `✓ ניתן לרכוש (קנייה קודמת + 29 ימים: ${nextStr})`
+      : `⚠️ ניתן לרכוש שוב רק מ-${nextStr}`;
+  } else {
+    infoEl.style.display = 'none';
+  }
+
+  openModal('modal-purchase');
+}
+
+function setPurType(type) {
+  currentPurType = type;
+  document.getElementById('pur-type-days').classList.toggle('active', type==='days');
+  document.getElementById('pur-type-qty').classList.toggle('active', type==='qty');
+  document.getElementById('pur-val-label').textContent = type==='days' ? 'כמה ימים?' : 'כמה כמוסות?';
+  document.getElementById('pur-value').placeholder = type==='days' ? '30' : '60';
+}
+
+function savePurchase() {
+  const value = parseFloat(document.getElementById('pur-value').value);
+  if (!value || value<=0) { alert('יש להזין כמות'); return; }
+  const m = state.medications.find(m=>m.id===addPurchaseMedId); if (!m) return;
+  const purDate = document.getElementById('pur-date').value || todayStr();
+  const nextPur = calcNextPurchaseDate(m);
+  if (nextPur && parseDate(purDate).getTime() < nextPur.getTime()) {
+    const nextStr = fmtDate(nextPur.toISOString().slice(0,10));
+    if (!confirm(`⚠️ לפי כלל 29 הימים, ניתן לרכוש שוב רק מ-${nextStr}.\nהאם להמשיך בכל זאת?`)) return;
+  }
+  if (!m.purchases) m.purchases=[];
+  m.purchases.push({
+    id: Date.now(),
+    date: purDate,
+    pharmacy: document.getElementById('pur-pharmacy').value.trim(),
+    inputType: currentPurType,
+    value,
+    note: document.getElementById('pur-note').value.trim(),
+  });
+  save(); closeModal('modal-purchase'); renderMeds(); renderHome();
+}
+
+function deletePurchase(medId, purchaseId) {
+  const m = state.medications.find(m=>m.id===medId); if (!m) return;
+  m.purchases = (m.purchases||[]).filter(p=>p.id!==purchaseId);
+  save(); renderMeds(); renderHome();
+}
+
+// --- Modals ---
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target===el) closeModal(el.id); });
+});
+
+// --- Export/Import ---
+function exportData() {
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'med-tracker-' + todayStr() + '.json';
+  a.click();
+}
+function importData(ev) {
+  const file = ev.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const d = JSON.parse(e.target.result);
+      if (!d.medications || !d.people) { alert('קובץ לא תקין'); return; }
+      if (!confirm('לייבא? הנתונים הנוכחיים יוחלפו.')) return;
+      state = d; save(); renderHome(); renderSettings();
+    } catch { alert('שגיאה בקריאת הקובץ'); }
+  };
+  reader.readAsText(file);
+}
+
+// --- Init ---
+load();
+renderHome();
+</script>
+</body>
+</html>
